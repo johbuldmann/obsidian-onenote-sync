@@ -246,6 +246,32 @@ function New-InkStrokesPng {
   } finally { $outStream.Dispose() }
 }
 
+# Copies an attached file (InsertedFile, e.g. a PDF) from OneNote's local cache into the
+# assets folder and returns its new file name, or $null if the cache copy is missing.
+function Export-InsertedFile {
+  param($FileNode, [string]$TargetAssetsDir, [string]$CleanBaseName, [int]$Index)
+
+  $cachePath = $FileNode.pathCache
+  if ([string]::IsNullOrWhiteSpace($cachePath) -or -not (Test-Path -LiteralPath $cachePath)) {
+    Write-Warning "Attached file '$($FileNode.preferredName)' is not in the OneNote cache; skipped."
+    return $null
+  }
+  $name = if ($FileNode.preferredName) { $FileNode.preferredName } else { Split-Path $FileNode.pathSource -Leaf }
+  $name = (Get-SafeFileName $name) -replace '\s+', '_'
+  $fileName = "${CleanBaseName}_file_$($Index.ToString('0000'))_$name"
+  Copy-Item -LiteralPath $cachePath -Destination (Join-Path $TargetAssetsDir $fileName) -Force
+  return $fileName
+}
+
+function Get-AssetRelativePath {
+  param([string]$TargetFolder, [string]$AssetPath, [string]$FileName)
+  if ($TargetFolder -and (Test-Path -LiteralPath $TargetFolder)) {
+    $fromUri = [System.Uri]((Resolve-Path -LiteralPath $TargetFolder).Path + "\")
+    return [System.Uri]::UnescapeDataString($fromUri.MakeRelativeUri([System.Uri]$AssetPath).ToString())
+  }
+  return "../../Assets/$FileName"
+}
+
 function Convert-PageXmlToMarkdown {
   param(
     [xml]$PageDoc,
@@ -348,6 +374,7 @@ function Convert-PageXmlToMarkdown {
   }
 
   $imgIndex = 0
+  $fileIndex = 0
   $hasSpatial = ($childElements.Count -gt 1)
 
   $canvasFileName = "$BaseFileName.canvas"
@@ -398,6 +425,23 @@ function Convert-PageXmlToMarkdown {
             height = [int][Math]::Max(100, [Math]::Round($item.h))
           })
         } catch {}
+      }
+    } elseif ($tag -eq "InsertedFile") {
+      $fileIndex++
+      $fileName = Export-InsertedFile -FileNode $item.Node -TargetAssetsDir $TargetAssetsDir -CleanBaseName $cleanImgBase -Index $fileIndex
+      if ($fileName) {
+        $relPath = Get-AssetRelativePath -TargetFolder $TargetFolder -AssetPath (Join-Path $TargetAssetsDir $fileName) -FileName $fileName
+        $lines.Add("[$($item.Node.preferredName)](<$relPath>)")
+        $lines.Add("")
+        $canvasNodes.Add([ordered]@{
+          id = (New-HexId)
+          type = "file"
+          file = "OneNote/Assets/$fileName"
+          x = [int][Math]::Round($item.x)
+          y = [int][Math]::Round($item.y)
+          width = [int][Math]::Max(100, [Math]::Round($item.w))
+          height = [int][Math]::Max(100, [Math]::Round($item.h))
+        })
       }
     } elseif ($tag -eq "InkGroup") {
       if (-not $SkipInkImages) {
@@ -543,6 +587,16 @@ function Convert-PageXmlToMarkdown {
                 height = [int][Math]::Max(100, [Math]::Round($item.h))
               })
             } catch {}
+          }
+        }
+
+        $fileNode = $oe.SelectSingleNode("one:InsertedFile", $NsManager)
+        if ($fileNode) {
+          $fileIndex++
+          $fileName = Export-InsertedFile -FileNode $fileNode -TargetAssetsDir $TargetAssetsDir -CleanBaseName $cleanImgBase -Index $fileIndex
+          if ($fileName) {
+            $relPath = Get-AssetRelativePath -TargetFolder $TargetFolder -AssetPath (Join-Path $TargetAssetsDir $fileName) -FileName $fileName
+            $outlineLines.Add("$indent$prefix[$($fileNode.preferredName)](<$relPath>)")
           }
         }
       }

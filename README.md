@@ -14,6 +14,7 @@ Unlike external binary converters or exporters, this solution interacts directly
 - **2D Bounding-Box Stroke Clustering**: Groups contiguous pen strokes into unified drawings while strictly preserving boundaries when images or text outlines lie in between.
 - **Obsidian Canvas Support**: Automatically creates `.canvas` whiteboard files for spatial pages, maintaining true $X/Y$ coordinates for notes, images, and drawings.
 - **Page Hierarchy & Subpages**: Subpages (`pageLevel > 1`) are automatically organized into subfolders named after their parent page.
+- **Attached Files**: Copies attached files (e.g. PDF printouts, `InsertedFile`) from the local OneNote cache into `OneNote/Assets/` in their original format and links them from the page.
 - **Dynamic Asset Paths**: Automatically calculates relative image links depending on folder nesting depth, ensuring images render properly in Obsidian.
 - **Obsidian Integration**: Trigger synchronization directly via the Obsidian command palette (`Ctrl + P`).
 
