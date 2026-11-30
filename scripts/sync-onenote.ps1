@@ -259,7 +259,10 @@ function Export-InsertedFile {
   $name = if ($FileNode.preferredName) { $FileNode.preferredName } else { Split-Path $FileNode.pathSource -Leaf }
   $name = (Get-SafeFileName $name) -replace '\s+', '_'
   $fileName = "${CleanBaseName}_file_$($Index.ToString('0000'))_$name"
-  Copy-Item -LiteralPath $cachePath -Destination (Join-Path $TargetAssetsDir $fileName) -Force
+  $destPath = Join-Path $TargetAssetsDir $fileName
+  Copy-Item -LiteralPath $cachePath -Destination $destPath -Force
+  # OneNote's cache files are read-only; the exported copy must stay editable (annotations, re-export).
+  (Get-Item -LiteralPath $destPath).IsReadOnly = $false
   return $fileName
 }
 
